@@ -34,6 +34,25 @@ public class OracleCorrectnessUnitTests
     }
 
     [DataTestMethod]
+    [DataRow("CHAR", OracleDbType.Char)]
+    [DataRow("NCHAR", OracleDbType.NChar)]
+    [DataRow("VARCHAR2", OracleDbType.Varchar2)]
+    public void EqualityFilterUsesColumnCharacterSemantics(string type, OracleDbType expected)
+    {
+        OracleTestFixture fixture = new();
+        fixture.Table.SourceDefinition.Columns["TITLE"].DatabaseTypeName = type;
+        SqlQueryStructure query = fixture.Read();
+        string bind = query.MakeDbConnectionParam("A", "TITLE");
+
+        using OracleConnection connection = new();
+        using OracleCommand command = (OracleCommand)fixture.Executor.PrepareDbCommand(connection,
+            $"SELECT 1 FROM DUAL WHERE CAST('A' AS {type}(4)) = {bind}", query.Parameters, null, fixture.SourceName);
+        OracleParameter parameter = command.Parameters[0];
+        Assert.AreEqual(expected, parameter.OracleDbType);
+        Assert.AreEqual("A", parameter.Value);
+    }
+
+    [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public void CreatePolicyOnlyBlocksUpsertsThatCanInsert(bool updateOnly)

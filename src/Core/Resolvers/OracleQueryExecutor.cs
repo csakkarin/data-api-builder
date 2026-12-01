@@ -205,7 +205,12 @@ public class OracleQueryExecutor : QueryExecutor<OracleConnection>
                 }
             }
 
-            if (value.DatabaseTypeName is "CLOB" or "NCLOB")
+            // Oracle uses blank-padded comparisons only when both operands are fixed-width.
+            if (value.DatabaseTypeName is "CHAR" or "NCHAR")
+            {
+                parameter.OracleDbType = value.DatabaseTypeName == "NCHAR" ? OracleDbType.NChar : OracleDbType.Char;
+            }
+            else if (value.DatabaseTypeName is "CLOB" or "NCLOB")
             {
                 parameter.OracleDbType = value.DatabaseTypeName == "NCLOB" ? OracleDbType.NClob : OracleDbType.Clob;
             }
