@@ -88,13 +88,17 @@ namespace Azure.DataApiBuilder.Core.Resolvers
         /// <inheritdoc />
         public override string MakeDbConnectionParam(object? value, string? paramName = null, bool lengthOverride = false)
         {
-            if (MetadataProvider.GetDatabaseType() is DatabaseType.PostgreSQL &&
+            DatabaseType databaseType = MetadataProvider.GetDatabaseType();
+            if (databaseType is DatabaseType.PostgreSQL or DatabaseType.Oracle &&
                 !string.IsNullOrEmpty(paramName) &&
                 value is string stringValue &&
                 GetUnderlyingSourceDefinition().Columns.TryGetValue(paramName, out ColumnDefinition? columnDefinition))
             {
                 Type columnSystemType = columnDefinition.SystemType;
-                if (columnSystemType != typeof(string))
+                // Oracle DATE/TIMESTAMP filters arrive as ISO strings. Bind a temporal value
+                // so Oracle does not try to parse it with the session's NLS date format.
+                if ((databaseType is DatabaseType.PostgreSQL && columnSystemType != typeof(string))
+                    || columnSystemType == typeof(DateTime) || columnSystemType == typeof(DateTimeOffset))
                 {
                     value = GetParamAsSystemType(stringValue, paramName, columnSystemType);
                 }
@@ -102,7 +106,7 @@ namespace Azure.DataApiBuilder.Core.Resolvers
                 // Npgsql requires DateTime with Kind=Unspecified for 'timestamp without time zone' columns.
                 // ParseParamAsSystemType returns Kind=Utc (via .UtcDateTime), which causes PostgreSQL to
                 // apply a UTC-to-local offset during comparison, producing incorrect filter results.
-                if (value is DateTime dtValue && dtValue.Kind == DateTimeKind.Utc && columnSystemType == typeof(DateTime))
+                if (databaseType is DatabaseType.PostgreSQL && value is DateTime dtValue && dtValue.Kind == DateTimeKind.Utc && columnSystemType == typeof(DateTime))
                 {
                     value = DateTime.SpecifyKind(dtValue, DateTimeKind.Unspecified);
                 }

@@ -17,6 +17,22 @@ namespace Azure.DataApiBuilder.Service.Tests.UnitTests;
 [TestClass, TestCategory("OracleUnit")]
 public class OracleCorrectnessUnitTests
 {
+    [TestMethod]
+    public void DateFilterBindsAnIsoOffsetAsUtcWithoutLosingFractionalSeconds()
+    {
+        OracleTestFixture fixture = new();
+        fixture.Table.SourceDefinition.Columns.Add("CHANGED_AT", new() { SystemType = typeof(DateTime), DatabaseTypeName = "DATE" });
+        SqlQueryStructure query = fixture.Read();
+        string bind = query.MakeDbConnectionParam("2026-05-12T12:30:11.125+01:00", "CHANGED_AT");
+
+        using OracleConnection connection = new();
+        using OracleCommand command = (OracleCommand)fixture.Executor.PrepareDbCommand(connection,
+            $"SELECT {bind} FROM DUAL", query.Parameters, null, fixture.SourceName);
+        OracleParameter parameter = command.Parameters[0];
+        Assert.AreEqual(OracleDbType.TimeStamp, parameter.OracleDbType);
+        Assert.AreEqual(new DateTime(2026, 5, 12, 11, 30, 11, 125, DateTimeKind.Utc), parameter.Value);
+    }
+
     [DataTestMethod]
     [DataRow(true)]
     [DataRow(false)]
